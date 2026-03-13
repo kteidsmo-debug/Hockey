@@ -1086,29 +1086,36 @@
       // Load from localStorage on mount
       useEffect(()=>{
         let saved=localStorage.getItem('ht_v3');
-        if(!saved){
+        let parsed=saved?JSON.parse(saved):null;
+        // Migrate from v2 if: no v3 data, OR v3 data exists but has no teams (empty init was saved before migration ran)
+        const needsMigration=!parsed||!parsed.teams||parsed.teams.length===0;
+        if(needsMigration){
           const v2=localStorage.getItem('ht_v2');
           if(v2){
-            const v2_data=JSON.parse(v2);
-            const team_id='t_'+Date.now();
-            const season_id='s_'+(Date.now()+1);
-            const migrated={
-              version:3,
-              activeTeamId:team_id,
-              activeSeasonId:season_id,
-              players:v2_data.players||[],
-              teams:[{id:team_id,name:v2_data.team?.name||'My Team',abbreviation:v2_data.team?.abbreviation||'MTM',logo:''}],
-              seasons:[{id:season_id,teamId:team_id,name:'Season 1',isFinalized:false}],
-              rosters:(v2_data.players||[]).map((p,i)=>({id:'r_'+i,seasonId:season_id,playerId:p.id,number:p.number})),
-              games:(v2_data.games||[]).map(g=>({...g,seasonId:season_id})),
-              events:v2_data.events||[]
-            };
-            saved=JSON.stringify(migrated);
-          }else{
-            saved=JSON.stringify({version:3,activeTeamId:null,activeSeasonId:null,players:[],teams:[],seasons:[],rosters:[],games:[],events:[]});
+            try{
+              const v2_data=JSON.parse(v2);
+              if(v2_data.team){
+                const team_id='t_'+Date.now();
+                const season_id='s_'+(Date.now()+1);
+                parsed={
+                  version:3,
+                  activeTeamId:team_id,
+                  activeSeasonId:season_id,
+                  players:(v2_data.players||[]).map(p=>({id:p.id,firstName:p.firstName,lastName:p.lastName,position:p.position})),
+                  teams:[{id:team_id,name:v2_data.team.name||'My Team',abbreviation:v2_data.team.abbreviation||'MTM',logo:v2_data.team.logo||''}],
+                  seasons:[{id:season_id,teamId:team_id,name:'Season 1',isFinalized:false}],
+                  rosters:(v2_data.players||[]).map((p,i)=>({id:'r_'+i,seasonId:season_id,playerId:p.id,number:p.number||0})),
+                  games:(v2_data.games||[]).map(g=>({...g,seasonId:season_id})),
+                  events:v2_data.events||[]
+                };
+              }
+            }catch(err){}
           }
         }
-        setData(JSON.parse(saved));
+        if(!parsed){
+          parsed={version:3,activeTeamId:null,activeSeasonId:null,players:[],teams:[],seasons:[],rosters:[],games:[],events:[]};
+        }
+        setData(parsed);
       },[]);
 
       // Save to localStorage on data change (strip UI state fields before saving)
